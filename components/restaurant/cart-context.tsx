@@ -1,77 +1,122 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { items, menuPhoto } from '@/lib/menu';
-import type { CartLine, MenuCategory, MenuItem } from '@/lib/types';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { launchEnd, launchPhase, launchStart, makeLine, orderItem, reconcileCart, type LaunchPhase } from '@/lib/grand-launch';
+import type { CartLine } from '@/lib/types';
 
-type CartContextValue = {
-  lines: CartLine[];
+type CartState = { lines: CartLine[]; changes: string[]; phase: LaunchPhase | null };
+type CartContextValue = CartState & {
   itemCount: number;
   subtotal: number;
-  addItem: (item: MenuItem, category?: MenuCategory) => void;
-  updateQuantity: (itemId: string, quantity: number) => void;
-  removeItem: (itemId: string) => void;
+  addItem: (id: string, displayedPrice: number) => boolean;
+  validatePrice: (id: string, displayedPrice: number) => boolean;
+  validateCheckout: () => boolean;
+  acknowledgeChanges: () => void;
+  updateQuantity: (id: string, quantity: number) => void;
+  removeItem: (id: string) => void;
   clearCart: () => void;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
 const CART_KEY = 'the-bgm-cart';
+const empty: CartState = { lines: [], changes: [], phase: null };
 
-const orderable = new Map(items.filter(item => item.is_available).map(item => [item.id, item]));
-
-function cartLine(item: MenuItem, quantity: number): CartLine {
-  return {
-    item: { id: item.id, name: item.name, price: item.price, image_url: menuPhoto(item) },
-    categoryName: item.category?.name ?? 'THE BGM',
-    quantity,
-  };
+function refresh(cart: CartState, phase: LaunchPhase): CartState {
+  const checked = reconcileCart(cart.lines, phase);
+  return { phase, lines: checked.lines, changes: [...cart.changes, ...checked.changes] };
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [lines, setLines] = useState<CartLine[]>([]);
-
-  const [restored, setRestored] = useState(false);
+  const [cart, setCart] = useState(empty);
 
   useEffect(() => {
+    const phase = launchPhase();
     try {
-      const saved = window.localStorage.getItem(CART_KEY);
-      if (saved) {
-        const previous = JSON.parse(saved);
-        if (Array.isArray(previous)) {
-          setLines(previous.flatMap(line => {
-            const item = orderable.get(line?.item?.id);
-            return item && Number.isSafeInteger(line.quantity) && line.quantity > 0
-              ? [cartLine(item, line.quantity)] : [];
-          }));
-        }
-      }
+      const saved = JSON.parse(window.localStorage.getItem(CART_KEY) ?? '[]');
+      // Older versions saved just the lines. Keep pending review notices across reloads.
+      const lines = Array.isArray(saved) ? saved : saved?.lines;
+      const changes = Array.isArray(saved?.changes) ? saved.changes.filter((s: unknown) => typeof s === 'string') : [];
+      setCart(refresh({ lines: Array.isArray(lines) ? lines : [], changes, phase }, phase));
     } catch {
-      setLines([]);
-    } finally {
-      setRestored(true);
+      setCart({ ...empty, phase });
     }
   }, []);
 
+  const syncClock = useCallback(() => {
+    const phase = launchPhase();
+    setCart(current => current.phase === phase ? current : refresh(current, phase));
+  }, []);
+
   useEffect(() => {
-    if (restored) window.localStorage.setItem(CART_KEY, JSON.stringify(lines));
-  }, [lines, restored]);
+    if (!cart.phase) return;
+    const next = cart.phase === 'preview' ? launchStart : launchEnd;
+    let timer: number;
+    function schedule() {
+      syncClock();
+      const remaining = next - Date.now();
+      if (remaining > 0) timer = window.setTimeout(schedule, Math.min(remaining, 2_147_483_647));
+    }
+    schedule();
+    window.addEventListener('focus', syncClock);
+    window.addEventListener('pageshow', syncClock);
+    document.addEventListener('visibilitychange', syncClock);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', syncClock);
+      window.removeEventListener('pageshow', syncClock);
+      document.removeEventListener('visibilitychange', syncClock);
+    };
+  }, [cart.phase, syncClock]);
 
-  const value = useMemo<CartContextValue>(() => ({
-    lines,
-    itemCount: lines.reduce((sum, line) => sum + line.quantity, 0),
-    subtotal: lines.reduce((sum, line) => sum + line.item.price * line.quantity, 0),
-    addItem: (item) => setLines((current) => {
-      const existing = current.find((line) => line.item.id === item.id);
-      if (existing) {
-        return current.map((line) => line.item.id === item.id ? { ...line, quantity: line.quantity + 1 } : line);
-      }
-      return [...current, cartLine(item, 1)];
-    }),
-    updateQuantity: (itemId, quantity) => setLines((current) => quantity <= 0 ? current.filter((line) => line.item.id !== itemId) : current.map((line) => line.item.id === itemId ? { ...line, quantity } : line)),
-    removeItem: (itemId) => setLines((current) => current.filter((line) => line.item.id !== itemId)),
-    clearCart: () => setLines([]),
-  }), [lines]);
+  useEffect(() => {
+    if (cart.phase) {
+      try { window.localStorage.setItem(CART_KEY, JSON.stringify({ lines: cart.lines, changes: cart.changes })); }
+      catch { /* Ordering still works when storage is unavailable. */ }
+    }
+  }, [cart]);
 
+  function currentQuote(id: string, displayedPrice: number) {
+    const phase = launchPhase();
+    const item = orderItem(id, phase);
+    if (phase !== cart.phase) setCart(current => refresh(current, phase));
+    return cart.phase && item?.available && item.price === displayedPrice ? item : null;
+  }
+
+  function addItem(id: string, displayedPrice: number) {
+    const item = currentQuote(id, displayedPrice);
+    if (!item) return false;
+    setCart(current => {
+      const exists = current.lines.some(line => line.item.id === id);
+      const lines = exists
+        ? current.lines.map(line => line.item.id === id ? { ...line, quantity: line.quantity + 1 } : line)
+        : [...current.lines, makeLine(item, 1)];
+      return { ...current, lines };
+    });
+    return true;
+  }
+
+  function updateQuantity(id: string, quantity: number) {
+    setCart(current => ({ ...current, lines: quantity <= 0
+      ? current.lines.filter(line => line.item.id !== id)
+      : current.lines.map(line => line.item.id === id ? { ...line, quantity } : line) }));
+  }
+
+  function validateCheckout() {
+    const phase = launchPhase();
+    const checked = refresh(cart, phase);
+    if (phase !== cart.phase || checked.changes.length) setCart(checked);
+    return Boolean(cart.phase && checked.lines.length && !checked.changes.length);
+  }
+
+  const value = {
+    ...cart, addItem, validateCheckout, updateQuantity,
+    validatePrice: (id: string, price: number) => Boolean(currentQuote(id, price)),
+    acknowledgeChanges: () => setCart(current => ({ ...current, changes: [] })),
+    removeItem: (id: string) => updateQuantity(id, 0),
+    clearCart: () => setCart(current => ({ ...current, lines: [], changes: [] })),
+    itemCount: cart.lines.reduce((n, line) => n + line.quantity, 0),
+    subtotal: cart.lines.reduce((n, line) => n + line.item.price * line.quantity, 0),
+  };
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
