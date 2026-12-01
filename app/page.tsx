@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowUpRight, Flame, MapPin, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { LaunchBanner } from '@/components/restaurant/launch-menu';
 import { PageFrame } from '@/components/restaurant/site-shell';
 import { SectionHeading } from '@/components/restaurant/section-heading';
 import { CategoryTile, MenuCard } from '@/components/restaurant/menu-card';
@@ -45,6 +46,7 @@ export default function Home() {
   const whatsapp = `https://wa.me/${settings.whatsapp || fallbackSettings.whatsapp}`;
 
   return <PageFrame>
+    <LaunchBanner />
     {/* Hero: full-bleed food photo on the right, gradient-protected copy on the left. No 100vh on mobile. */}
     <section className="relative isolate overflow-hidden border-b border-gold/15 bg-ink lg:bg-ink">
       {/* Background photo layer */}

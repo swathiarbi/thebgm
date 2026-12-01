@@ -1,0 +1,197 @@
+[
+  {
+    "name": "Chicken Specials",
+    "entries": [
+      {
+        "id": "launch-chicken-biryani",
+        "label": "Chicken Biryani",
+        "price": 99
+      },
+      {
+        "id": "launch-chillie-chicken",
+        "label": "Chillie Chicken",
+        "price": 99
+      },
+      {
+        "id": "49a05a08-0023-446d-bed1-86d43b96ad82",
+        "label": "Chicken Fry",
+        "price": 99
+      },
+      {
+        "id": "99433fa9-9f2f-4b4a-895c-2b692b6f4831",
+        "label": "Chicken Masala",
+        "price": 99
+      },
+      {
+        "id": "launch-guntur-chicken",
+        "label": "Guntur Chicken",
+        "price": 99
+      },
+      {
+        "id": "launch-chicken-lollipop",
+        "label": "Chicken Lollipop",
+        "price": 99
+      }
+    ]
+  },
+  {
+    "name": "Mutton Specials",
+    "entries": [
+      {
+        "id": "launch-mutton-biryani",
+        "label": "Mutton Biryani",
+        "price": 299
+      },
+      {
+        "id": "6e20dc8c-bc7d-42b4-8f24-78f0fb99d9a8",
+        "label": "Mutton Fry",
+        "price": 199
+      },
+      {
+        "id": "2860ce6d-3c03-450f-adc5-6409f4d41922",
+        "label": "Mutton Keema Ball",
+        "price": 179
+      },
+      {
+        "id": "launch-mutton-boti-fry",
+        "label": "Mutton Boti Fry",
+        "price": 179
+      },
+      {
+        "id": "launch-mutton-egg-boti-fry",
+        "label": "Mutton Egg Boti Fry",
+        "price": 199
+      },
+      {
+        "id": "launch-mutton-chops",
+        "label": "Mutton Chops",
+        "price": 199
+      }
+    ]
+  },
+  {
+    "name": "Hyderabadi Specials",
+    "entries": [
+      {
+        "id": "f8c8f7f2-a343-4ff7-a642-f6f1da80213e",
+        "label": "Hyderabadi Chicken Biryani",
+        "price": 149
+      },
+      {
+        "id": "launch-hyderabadi-egg-biryani",
+        "label": "Hyderabadi Egg Biryani",
+        "price": 99
+      }
+    ]
+  },
+  {
+    "name": "Rice & Sides",
+    "entries": [
+      {
+        "id": "launch-biryani-rice",
+        "label": "Biryani Rice",
+        "price": 69
+      },
+      {
+        "id": "launch-white-rice",
+        "label": "White Rice",
+        "price": 49
+      }
+    ]
+  },
+  {
+    "name": "Indian Breads",
+    "entries": [
+      {
+        "id": "launch-parota",
+        "label": "Parota",
+        "price": 25
+      },
+      {
+        "id": "launch-mudde",
+        "label": "Mudde",
+        "price": 20
+      }
+    ]
+  },
+  {
+    "name": "Chicken Kebab",
+    "entries": [
+      {
+        "id": "launch-chicken-kebab-100-gram",
+        "label": "100 Gram",
+        "price": 59,
+        "orderName": "Chicken Kebab (100 Gram)"
+      },
+      {
+        "id": "launch-chicken-kebab-250-gram",
+        "label": "250 Gram",
+        "price": 129,
+        "orderName": "Chicken Kebab (250 Gram)"
+      },
+      {
+        "id": "launch-chicken-kebab-500-gram",
+        "label": "500 Gram",
+        "price": 229,
+        "orderName": "Chicken Kebab (500 Gram)"
+      },
+      {
+        "id": "launch-chicken-kebab-1-kg",
+        "label": "1 KG",
+        "price": 429,
+        "orderName": "Chicken Kebab (1 KG)"
+      }
+    ]
+  },
+  {
+    "name": "Sunday Special",
+    "entries": [
+      {
+        "id": "launch-leg-soup",
+        "label": "Leg Soup",
+        "price": 120
+      },
+      {
+        "id": "launch-soup",
+        "label": "Soup",
+        "price": 20
+      }
+    ],
+    "checkAvailability": true
+  },
+  {
+    "name": "Grill & Tandoori",
+    "entries": [
+      {
+        "id": "launch-chicken-grill-full",
+        "label": "Chicken Grill (Full)",
+        "price": 299
+      },
+      {
+        "id": "launch-chicken-grill-half",
+        "label": "Chicken Grill (Half)",
+        "price": 149
+      },
+      {
+        "id": "launch-chicken-kalmi-1-pc",
+        "label": "Chicken Kalmi (1 Pc)",
+        "price": 59
+      },
+      {
+        "id": "2afb07e4-1a66-427c-a05a-982750584b1e",
+        "label": "Chicken Tikka",
+        "price": 109
+      },
+      {
+        "id": "f61dc589-2f0d-4eca-8575-73e87c2eef91",
+        "label": "Chicken Tandoori (Full)",
+        "price": 329
+      },
+      {
+        "id": "75fe3f45-4680-46d1-92c0-569d17b413af",
+        "label": "Chicken Tandoori (Half)",
+        "price": 169
+      }
+    ]
+  }
+]
