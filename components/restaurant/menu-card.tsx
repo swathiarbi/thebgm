@@ -6,12 +6,11 @@ import type { MenuCategory, MenuItem } from '@/lib/types';
 import { formatINR } from '@/lib/types';
 import { useCart } from './cart-context';
 
-import { orderItem } from '@/lib/grand-launch';
 import { menuPhoto, sharedMenuPhoto } from '@/lib/menu';
 
 export function MenuCard({ item, category }: { item: MenuItem; category?: MenuCategory }) {
-  const { phase, addItem, validatePrice } = useCart();
-  const price = orderItem(item.id, phase)?.price ?? item.price;
+  const { addItem, validatePrice } = useCart();
+  const price = item.price;
   const [added, setAdded] = useState(false);
   const quickOrder = `https://wa.me/917026358555?text=${encodeURIComponent(`Hello THE BGM! I would like to quick order:\n\n${item.name}\nPrice: ${formatINR(price)}\n\nPlease confirm availability. Thank you!`)}`;
   const handleAdd = () => {

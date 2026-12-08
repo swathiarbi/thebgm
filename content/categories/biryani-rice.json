@@ -1,0 +1,8 @@
+{
+  "id": "8188802f-0ae4-41ce-9460-e099974863bd",
+  "name": "Biryani & Rice",
+  "slug": "biryani-rice",
+  "image_url": "/images/menu/shared-biryani.webp",
+  "display_order": 3,
+  "is_active": true
+}

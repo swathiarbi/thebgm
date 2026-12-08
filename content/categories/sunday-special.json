@@ -1,0 +1,8 @@
+{
+  "id": "9db8e395-cfc9-45fc-bb1f-c6fb52804179",
+  "name": "Sunday Special",
+  "slug": "sunday-special",
+  "image_url": "/images/menu/bgm-menu-cover.webp",
+  "display_order": 6,
+  "is_active": true
+}

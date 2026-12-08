@@ -1,10 +1,10 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { launchEnd, launchPhase, launchStart, makeLine, orderItem, reconcileCart, type LaunchPhase } from '@/lib/grand-launch';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { makeLine, orderItem, reconcileCart } from '@/lib/order-menu';
 import type { CartLine } from '@/lib/types';
 
-type CartState = { lines: CartLine[]; changes: string[]; phase: LaunchPhase | null };
+type CartState = { lines: CartLine[]; changes: string[]; ready: boolean };
 type CartContextValue = CartState & {
   itemCount: number;
   subtotal: number;
@@ -19,67 +19,38 @@ type CartContextValue = CartState & {
 
 const CartContext = createContext<CartContextValue | null>(null);
 const CART_KEY = 'the-bgm-cart';
-const empty: CartState = { lines: [], changes: [], phase: null };
+const empty: CartState = { lines: [], changes: [], ready: false };
 
-function refresh(cart: CartState, phase: LaunchPhase): CartState {
-  const checked = reconcileCart(cart.lines, phase);
-  return { phase, lines: checked.lines, changes: [...cart.changes, ...checked.changes] };
+function refresh(cart: CartState): CartState {
+  const checked = reconcileCart(cart.lines);
+  return { ready: true, lines: checked.lines, changes: [...cart.changes, ...checked.changes] };
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState(empty);
 
   useEffect(() => {
-    const phase = launchPhase();
     try {
       const saved = JSON.parse(window.localStorage.getItem(CART_KEY) ?? '[]');
       // Older versions saved just the lines. Keep pending review notices across reloads.
       const lines = Array.isArray(saved) ? saved : saved?.lines;
       const changes = Array.isArray(saved?.changes) ? saved.changes.filter((s: unknown) => typeof s === 'string') : [];
-      setCart(refresh({ lines: Array.isArray(lines) ? lines : [], changes, phase }, phase));
+      setCart(refresh({ lines: Array.isArray(lines) ? lines : [], changes, ready: true }));
     } catch {
-      setCart({ ...empty, phase });
+      setCart({ ...empty, ready: true });
     }
   }, []);
 
-  const syncClock = useCallback(() => {
-    const phase = launchPhase();
-    setCart(current => current.phase === phase ? current : refresh(current, phase));
-  }, []);
-
   useEffect(() => {
-    if (!cart.phase) return;
-    const next = cart.phase === 'preview' ? launchStart : launchEnd;
-    let timer: number;
-    function schedule() {
-      syncClock();
-      const remaining = next - Date.now();
-      if (remaining > 0) timer = window.setTimeout(schedule, Math.min(remaining, 2_147_483_647));
-    }
-    schedule();
-    window.addEventListener('focus', syncClock);
-    window.addEventListener('pageshow', syncClock);
-    document.addEventListener('visibilitychange', syncClock);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('focus', syncClock);
-      window.removeEventListener('pageshow', syncClock);
-      document.removeEventListener('visibilitychange', syncClock);
-    };
-  }, [cart.phase, syncClock]);
-
-  useEffect(() => {
-    if (cart.phase) {
+    if (cart.ready) {
       try { window.localStorage.setItem(CART_KEY, JSON.stringify({ lines: cart.lines, changes: cart.changes })); }
       catch { /* Ordering still works when storage is unavailable. */ }
     }
   }, [cart]);
 
   function currentQuote(id: string, displayedPrice: number) {
-    const phase = launchPhase();
-    const item = orderItem(id, phase);
-    if (phase !== cart.phase) setCart(current => refresh(current, phase));
-    return cart.phase && item?.available && item.price === displayedPrice ? item : null;
+    const item = orderItem(id);
+    return cart.ready && item?.available && item.price === displayedPrice ? item : null;
   }
 
   function addItem(id: string, displayedPrice: number) {
@@ -102,10 +73,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }
 
   function validateCheckout() {
-    const phase = launchPhase();
-    const checked = refresh(cart, phase);
-    if (phase !== cart.phase || checked.changes.length) setCart(checked);
-    return Boolean(cart.phase && checked.lines.length && !checked.changes.length);
+    const checked = refresh(cart);
+    if (checked.changes.length) setCart(checked);
+    return Boolean(cart.ready && checked.lines.length && !checked.changes.length);
   }
 
   const value = {
