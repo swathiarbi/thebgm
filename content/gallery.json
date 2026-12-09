@@ -1,0 +1,23 @@
+[
+  {
+    "id": "bgm-biryani",
+    "image_url": "/images/food/image.png",
+    "caption": "Chicken biryani served with raita at BGM",
+    "display_order": 0,
+    "is_published": true
+  },
+  {
+    "id": "bgm-brand",
+    "image_url": "/images/gallery/bgm-nati-kitchen.webp",
+    "caption": "BGM Nati Style Non-Veg Kitchen poster in Kannada and English",
+    "display_order": 1,
+    "is_published": true
+  },
+  {
+    "id": "bgm-interior",
+    "image_url": "/images/gallery/bgm-interior.webp",
+    "caption": "Inside BGM with a flower-decorated counter",
+    "display_order": 2,
+    "is_published": true
+  }
+]

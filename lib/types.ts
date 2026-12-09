@@ -34,7 +34,10 @@ export type MenuItem = {
   is_featured: boolean;
   display_order: number;
   category?: MenuCategory;
+  bundleDishes?: string[];
 };
+
+export type ManagedItem = Omit<MenuItem, 'category' | 'bundleDishes'> & { archived?: boolean };
 
 export type Promotion = {
   id: string;
@@ -45,6 +48,10 @@ export type Promotion = {
   ends_at: string | null;
   is_active: boolean;
   display_order: number;
+  location: 'home' | 'menu' | 'both';
+  item_ids: string[];
+  pricing: 'none' | 'fixed' | 'percent' | 'bundle';
+  value: number;
 };
 
 export type GalleryImage = {
@@ -73,9 +80,40 @@ export type FAQ = {
 };
 
 export type CartLine = {
-  item: Pick<MenuItem, 'id' | 'name' | 'price' | 'image_url'>;
+  item: Pick<MenuItem, 'id' | 'name' | 'price' | 'image_url' | 'bundleDishes'>;
   categoryName: string;
   quantity: number;
+};
+
+export type StaffRole = 'owner' | 'staff';
+
+export type StaffAccount = {
+  id: string;
+  email: string;
+  role: StaffRole;
+  enabled: boolean;
+  must_change_password: boolean;
+};
+
+export type Catalog = {
+  categories: MenuCategory[];
+  items: ManagedItem[];
+  promotions: Promotion[];
+  gallery: GalleryImage[];
+  settings?: RestaurantSettings;
+  testimonials?: Testimonial[];
+  faqs?: FAQ[];
+};
+
+export type PublicCatalog = {
+  categories: MenuCategory[];
+  items: MenuItem[];
+  bundles: MenuItem[];
+  promotions: Promotion[];
+  gallery: GalleryImage[];
+  settings: RestaurantSettings;
+  testimonials: Testimonial[];
+  faqs: FAQ[];
 };
 
 export const fallbackSettings: RestaurantSettings = {
