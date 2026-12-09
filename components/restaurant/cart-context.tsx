@@ -1,16 +1,16 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState } from 'react';
-import { makeLine, orderItem, reconcileCart } from '@/lib/order-menu';
-import type { CartLine } from '@/lib/types';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { cartLinesSchema, cartSubtotal, makeLine, maxQuantity, reconcileCart } from '@/lib/order-menu';
+import type { CartLine, MenuItem } from '@/lib/types';
+import { useRestaurantData } from './data-hooks';
 
 type CartState = { lines: CartLine[]; changes: string[]; ready: boolean };
 type CartContextValue = CartState & {
   itemCount: number;
   subtotal: number;
   addItem: (id: string, displayedPrice: number) => boolean;
-  validatePrice: (id: string, displayedPrice: number) => boolean;
-  validateCheckout: () => boolean;
+  validateCheckout: () => Promise<CartLine[] | null>;
   acknowledgeChanges: () => void;
   updateQuantity: (id: string, quantity: number) => void;
   removeItem: (id: string) => void;
@@ -21,45 +21,63 @@ const CartContext = createContext<CartContextValue | null>(null);
 const CART_KEY = 'the-bgm-cart';
 const empty: CartState = { lines: [], changes: [], ready: false };
 
-function refresh(cart: CartState): CartState {
-  const checked = reconcileCart(cart.lines);
+export async function orderQuote(lines: CartLine[]): Promise<Pick<CartState, 'lines' | 'changes'>> {
+  const response = await fetch('/api/order', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(lines.map(line => ({ ...line, item: { ...line.item, image_url: null } }))),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+function refresh(cart: CartState, items: MenuItem[]): CartState {
+  const checked = reconcileCart(cart.lines, items);
+  if (!checked.changes.length && JSON.stringify(cart.lines) === JSON.stringify(checked.lines)) return cart;
   return { ready: true, lines: checked.lines, changes: [...cart.changes, ...checked.changes] };
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const { items, bundles, verified } = useRestaurantData();
+  const orderable = useMemo(() => items.concat(bundles), [items, bundles]);
   const [cart, setCart] = useState(empty);
+  const latestCart = useRef(cart);
+  latestCart.current = cart;
 
   useEffect(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(CART_KEY) ?? '[]');
-      // Older versions saved just the lines. Keep pending review notices across reloads.
-      const lines = Array.isArray(saved) ? saved : saved?.lines;
-      const changes = Array.isArray(saved?.changes) ? saved.changes.filter((s: unknown) => typeof s === 'string') : [];
-      setCart(refresh({ lines: Array.isArray(lines) ? lines : [], changes, ready: true }));
+      // Carts from older versions saved just the lines.
+      const stored = Array.isArray(saved) ? saved : saved?.lines;
+      const entries = Array.isArray(stored) ? stored.slice(0, 200).flatMap(line => {
+        const parsed = cartLinesSchema.safeParse([line]);
+        return parsed.success ? parsed.data : [];
+      }) : [];
+      const changes = Array.isArray(saved?.changes) ? saved.changes.filter((value: unknown) => typeof value === 'string') : [];
+      setCart({ lines: entries, changes, ready: true });
     } catch {
       setCart({ ...empty, ready: true });
     }
   }, []);
 
   useEffect(() => {
-    if (cart.ready) {
-      try { window.localStorage.setItem(CART_KEY, JSON.stringify({ lines: cart.lines, changes: cart.changes })); }
-      catch { /* Ordering still works when storage is unavailable. */ }
-    }
+    if (verified && cart.ready) setCart(current => refresh(current, orderable));
+  }, [verified, orderable, cart.ready]);
+
+  useEffect(() => {
+    if (!cart.ready) return;
+    try { window.localStorage.setItem(CART_KEY, JSON.stringify({ lines: cart.lines, changes: cart.changes })); }
+    catch { /* The cart also works in memory when browser storage is unavailable. */ }
   }, [cart]);
 
-  function currentQuote(id: string, displayedPrice: number) {
-    const item = orderItem(id);
-    return cart.ready && item?.available && item.price === displayedPrice ? item : null;
-  }
-
   function addItem(id: string, displayedPrice: number) {
-    const item = currentQuote(id, displayedPrice);
-    if (!item) return false;
+    const item = orderable.find(item => item.id === id);
+    if (!cart.ready || !item?.is_available || item.price !== displayedPrice) return false;
     setCart(current => {
-      const exists = current.lines.some(line => line.item.id === id);
-      const lines = exists
-        ? current.lines.map(line => line.item.id === id ? { ...line, quantity: line.quantity + 1 } : line)
+      const existing = current.lines.find(line => line.item.id === id);
+      if (!existing && current.lines.length >= 200) return current;
+      const lines = existing
+        ? current.lines.map(line => line.item.id === id ? { ...line, quantity: Math.min(maxQuantity, line.quantity + 1) } : line)
         : [...current.lines, makeLine(item, 1)];
       return { ...current, lines };
     });
@@ -69,25 +87,27 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   function updateQuantity(id: string, quantity: number) {
     setCart(current => ({ ...current, lines: quantity <= 0
       ? current.lines.filter(line => line.item.id !== id)
-      : current.lines.map(line => line.item.id === id ? { ...line, quantity } : line) }));
+      : current.lines.map(line => line.item.id === id ? { ...line, quantity: Math.min(maxQuantity, quantity) } : line) }));
   }
 
-  function validateCheckout() {
-    const checked = refresh(cart);
-    if (checked.changes.length) setCart(checked);
-    return Boolean(cart.ready && checked.lines.length && !checked.changes.length);
+  async function validateCheckout() {
+    if (!cart.ready || !cart.lines.length || cart.changes.length) return null;
+    const checked = await orderQuote(cart.lines);
+    if (latestCart.current !== cart) throw new Error('Your cart updated while checking. Review it and try again.');
+    setCart(current => current === cart
+      ? { ...current, lines: checked.lines, changes: checked.changes }
+      : current);
+    return checked.changes.length || !checked.lines.length ? null : checked.lines;
   }
 
-  const value = {
+  return <CartContext.Provider value={{
     ...cart, addItem, validateCheckout, updateQuantity,
-    validatePrice: (id: string, price: number) => Boolean(currentQuote(id, price)),
     acknowledgeChanges: () => setCart(current => ({ ...current, changes: [] })),
     removeItem: (id: string) => updateQuantity(id, 0),
     clearCart: () => setCart(current => ({ ...current, lines: [], changes: [] })),
     itemCount: cart.lines.reduce((n, line) => n + line.quantity, 0),
-    subtotal: cart.lines.reduce((n, line) => n + line.item.price * line.quantity, 0),
-  };
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+    subtotal: cartSubtotal(cart.lines),
+  }}>{children}</CartContext.Provider>;
 }
 
 export function useCart() {

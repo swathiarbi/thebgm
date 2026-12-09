@@ -1,69 +1,56 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { getBrowserSupabase, hasBrowserSupabase } from '@/lib/supabase-browser';
-import type { FAQ, GalleryImage, Promotion, RestaurantSettings, Testimonial } from '@/lib/types';
-import { fallbackSettings } from '@/lib/types';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import type { PublicCatalog } from '@/lib/types';
 
-type RestaurantData = {
-  settings: RestaurantSettings;
-  promotions: Promotion[];
-  gallery: GalleryImage[];
-  testimonials: Testimonial[];
-  faqs: FAQ[];
-  loading: boolean;
-  error: string | null;
-  refresh: () => void;
-};
+const RestaurantData = createContext<(PublicCatalog & { verified: boolean }) | null>(null);
 
-export function useRestaurantData(): RestaurantData {
-  const [data, setData] = useState<Omit<RestaurantData, 'refresh'>>({
-    settings: fallbackSettings,
-    promotions: [],
-    gallery: [],
-    testimonials: [],
-    faqs: [],
-    loading: true,
-    error: null,
-  });
-  const [refreshToken, setRefreshToken] = useState(0);
+export function RestaurantDataProvider({ initial, children }: { initial: PublicCatalog; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const [catalog, setCatalog] = useState(initial);
+  const [verified, setVerified] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const refresh = useCallback(async () => {
+    if (pending.current) return;
+    const request = new AbortController();
+    pending.current = request;
+    try {
+      const response = await fetch('/api/catalog', { cache: 'no-store', signal: request.signal });
+      if (!response.ok) throw new Error('Catalog unavailable');
+      const data: PublicCatalog = await response.json();
+      if (!request.signal.aborted) {
+        setCatalog(data);
+        setVerified(true);
+      }
+    } catch {
+      if (!request.signal.aborted) setVerified(false);
+    } finally {
+      if (pending.current === request) pending.current = null;
+    }
+  }, []);
 
   useEffect(() => {
-    let mounted = true;
-    if (!hasBrowserSupabase) {
-      setData(current => ({ ...current, loading: false }));
-      return;
-    }
-    const load = async () => {
-      try {
-        const supabase = getBrowserSupabase();
-        const [settingsResult, promotionsResult, galleryResult, testimonialsResult, faqsResult] = await Promise.all([
-          supabase.from('restaurant_settings').select('*').eq('id', 'default').maybeSingle(),
-          supabase.from('promotions').select('*').order('display_order'),
-          supabase.from('gallery_images').select('*').order('display_order'),
-          supabase.from('testimonials').select('*').order('review_date', { ascending: false }),
-          supabase.from('faqs').select('*').order('display_order'),
-        ]);
-        const firstError = [settingsResult, promotionsResult, galleryResult, testimonialsResult, faqsResult].find((result) => result.error);
-        if (firstError?.error) throw firstError.error;
-        if (!mounted) return;
-        setData({
-          settings: (settingsResult.data as RestaurantSettings | null) ?? fallbackSettings,
-          promotions: (promotionsResult.data ?? []) as Promotion[],
-          gallery: (galleryResult.data ?? []) as GalleryImage[],
-          testimonials: (testimonialsResult.data ?? []) as Testimonial[],
-          faqs: (faqsResult.data ?? []) as FAQ[],
-          loading: false,
-          error: null,
-        });
-      } catch (error) {
-        console.error('restaurant data load failed', error);
-        if (mounted) setData((current) => ({ ...current, loading: false, error: 'We could not load the latest restaurant information.' }));
-      }
+    if (pathname.startsWith('/admin')) return;
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    void refresh();
+    const timer = window.setInterval(onVisible, 20_000);
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-    load();
-    return () => { mounted = false; };
-  }, [refreshToken]);
+  }, [pathname, refresh]);
 
-  return { ...data, refresh: () => setRefreshToken((token) => token + 1) };
+  return <RestaurantData.Provider value={{ ...catalog, verified }}>{children}</RestaurantData.Provider>;
+}
+
+export function useRestaurantData() {
+  const data = useContext(RestaurantData);
+  if (!data) throw new Error('Missing restaurant data provider');
+  return { ...data, loading: false };
 }
